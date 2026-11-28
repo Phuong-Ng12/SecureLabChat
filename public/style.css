@@ -428,7 +428,7 @@ input:focus {
     margin-top: 20px;
 }
 
-.sidebar h3:first-of-type {
+.sidebar > h3:first-of-type {
     margin-top: 0;
 }
 
@@ -441,11 +441,16 @@ input:focus {
     border-left: 4px solid #4a5568;
 }
 
+.sidebar-channels {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
 .room-list {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    flex: 1;
 }
 
 .room-btn {

@@ -165,11 +165,22 @@ createApp({
             }
         }
 
-        // #announcements first, then the others in the order the server sent them
-        const sidebarChannels = computed(() => [
-            ...channels.value.filter((c) => c.room === '#announcements'),
-            ...channels.value.filter((c) => c.room !== '#announcements')
-        ]);
+        // Keep announcements first and keep the server's order within each section.
+        const sidebarChannelGroups = computed(() => {
+            const groups = [{ heading: 'Channels', channels: [] }];
+            const sharedChannels = groups[0].channels;
+            const departmentChannels = [];
+            const groupDepartments = ['Admin', 'Manager'].includes(currentUser.value.role);
+
+            for (const channel of channels.value) {
+                if (channel.room === '#announcements') sharedChannels.unshift(channel);
+                else if (groupDepartments && channel.room.startsWith('#dept-')) departmentChannels.push(channel);
+                else sharedChannels.push(channel);
+            }
+
+            if (departmentChannels.length) groups.push({ heading: 'Departments', channels: departmentChannels });
+            return groups;
+        });
 
         // the name to show for the current channel (a department room shows its department)
         const currentChannelLabel = computed(() => {
@@ -767,7 +778,7 @@ createApp({
             inputText,
             currentUser,
             loginForm,
-            sidebarChannels,
+            sidebarChannelGroups,
             currentChannelLabel,
             submitAuthentication,
             departments,

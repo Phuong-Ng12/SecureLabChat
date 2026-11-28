@@ -64,13 +64,17 @@
                     <button :class="['room-btn', { active: showAdmin }]" @click="openAdmin">Admin Dashboard</button>
                 </div>
 
-                <h3>Channels</h3>
-                <div class="room-list">
-                    <button v-for="channel in sidebarChannels" :key="channel.room"
-                        :class="['room-btn', { active: !showAdmin && currentRoom === channel.room }]"
-                        @click="switchChannel(channel.room)">
-                        {{ channel.label }}
-                    </button>
+                <div class="sidebar-channels">
+                    <template v-for="group in sidebarChannelGroups" :key="group.heading">
+                        <h3>{{ group.heading }}</h3>
+                        <div class="room-list">
+                            <button v-for="channel in group.channels" :key="channel.room"
+                                :class="['room-btn', { active: !showAdmin && currentRoom === channel.room }]"
+                                @click="switchChannel(channel.room)">
+                                {{ channel.label }}
+                            </button>
+                        </div>
+                    </template>
                 </div>
                 
                 <button class="btn-logout" @click="logout">Log Out</button>

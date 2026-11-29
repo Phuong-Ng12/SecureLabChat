@@ -70,6 +70,7 @@
                         <div class="room-list">
                             <button v-for="channel in group.channels" :key="channel.room"
                                 :class="['room-btn', { active: !showAdmin && currentRoom === channel.room }]"
+                                :disabled="isReconnecting"
                                 @click="switchChannel(channel.room)">
                                 {{ channel.label }}
                             </button>
@@ -92,7 +93,8 @@
             </div>
 
             <!-- Server problem notice, such as a database error (chat screen only) -->
-            <div v-if="serverError" class="server-error-banner" role="alert">
+            <div v-if="isReconnecting" class="server-error-banner reconnect-banner" role="status">Reconnecting...</div>
+            <div v-else-if="serverError" class="server-error-banner" role="alert">
                 <span class="server-error-text">{{ serverError }}</span>
                 <button class="server-error-close" @click="dismissServerError" aria-label="Dismiss">✕</button>
             </div>
@@ -129,7 +131,7 @@
                 <div v-if="canUserPostInCurrentRoom()" class="input-tray">
                     <input type="text" v-model="inputText" placeholder="Type a secure message and press Enter..."
                         @keyup.enter="pushChatMessage">
-                    <button class="btn-primary" style="width: 110px;" @click="pushChatMessage">Send</button>
+                    <button class="btn-primary" style="width: 110px;" :disabled="isReconnecting" @click="pushChatMessage">Send</button>
                 </div>
 
                 <!-- Information Notice Display Block shown exclusively to Read-Only Staff tiers -->

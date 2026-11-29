@@ -2,7 +2,7 @@
 
 Vision: This application runs a secure, role-based real-time chat application completely containerized via Docker and orchestrated for offline networks.
 
-For now: A basic chat-via-local-network browser app has been established. Follow the steps below to set up and run this app with Docker container.
+Follow the steps below to set up and run this app with Docker container.
 
 Run the server on your computer. Other computers and mobile phones can access the chat page on the browser through your IP address:port. To get the real physical IP address of your computer, take the IPv4 address under `Wireless LAN adapter Wi-Fi` if you are using Wi-Fi.
 
@@ -55,3 +55,19 @@ Do not target `main`.
 
 4. Deploying to Main:
 Once your tests prove everything on the `staging` branch is stable, open a final Pull Request on GitHub matching **Base: `main` <--- compare: `staging`**. Merging this PR represents an official deployment release.
+
+### 4. Run the Unit Tests
+The unit tests use Node's built-in test runner (`node:test`). They are in `test/unit/` and cover the channel rules for each role, the 72-hour message retention cutoff, password hashing and checking, and the login lockout counter. They do not need the server or a database.
+
+**With Docker (no Node install needed):** with the container running (`docker-compose up`), open a second terminal and run:
+```bash
+docker exec secure-lab-chat npm test
+```
+
+**Without Docker:** install **Node.js 18 or newer** (Node 20 matches the Docker image), then run this from the project folder:
+```bash
+npm install
+npm test
+```
+
+All tests should pass. At the end you should see `# fail 0`. Run the tests before opening a Pull Request, and add a test in `test/unit/` when you change code in `lib/`.

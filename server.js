@@ -9,7 +9,8 @@ const path = require('path');
 const crypto = require('crypto');
 const db = require('./database');
 const { hashPassword, verifyPassword, isLegacyHash, hashToken } = require('./lib/passwords');
-const { ROOMS, ROLES, departmentRoom, canAccessAllDepartments, canPost } = require('./lib/permissions');
+const { ROOMS, ROLES, departmentRoom, canAccessAllDepartments, canPost, buildChannels } = require('./lib/permissions');
+const { RETENTION_HOURS, retentionCutoff } = require('./lib/retention');
 const { createLoginLimiter } = require('./lib/loginLimiter');
 
 const app = express();
@@ -74,9 +75,6 @@ const loginLimiter = createLoginLimiter({
 
 // Duration of valid token (e.g. a clinic shift)
 const SESSION_HOURS = 12;
-
-// Messages older than this are no longer shown (and will be deleted by the cleanup)
-const RETENTION_HOURS = 72;
 
 // const ROLES = ['Admin', 'Manager', 'Supervisor', 'Staff'];
 
@@ -180,11 +178,6 @@ io.on('connection', (socket) => {
     // Used to build the sidebar AND to check join_room, so they always agree.
     async function allowedChannels() {
         const { role, departmentId, department } = session;
-        const channels = ROOMS.map((room) => ({
-            room,
-            label: room,
-            canPost: canPost(role, room, departmentId)
-        }));
 
         let departments = departmentId != null && department ? [{ id: departmentId, name: department }] : [];
         if (canAccessAllDepartments(role)) {
@@ -196,15 +189,7 @@ io.on('connection', (socket) => {
             });
         }
 
-        for (const { id, name } of departments) {
-            const room = departmentRoom(id);
-            channels.push({
-                room,
-                label: `#${name}`,
-                canPost: canPost(role, room, departmentId)
-            });
-        }
-        return channels;
+        return buildChannels(role, departmentId, departments);
     }
 
     socket.on('authenticate', (credentials) => {
@@ -741,7 +726,7 @@ io.on('connection', (socket) => {
         console.log(`${session.name} joined ${room}`);
 
         // only messages from the last RETENTION_HOURS (timestamps are UTC ISO text)
-        const cutoff = new Date(Date.now() - RETENTION_HOURS * 60 * 60 * 1000).toISOString();
+        const cutoff = retentionCutoff();
 
         db.all(
             `SELECT id, user, role, encrypted_text, timestamp
@@ -869,7 +854,7 @@ function deleteExpiredSessions() {
 // Remove messages older than RETENTION_HOURS from every channel, so older sensitive
 // patient information does not stay in the database
 function deleteOldMessages() {
-    const cutoff = new Date(Date.now() - RETENTION_HOURS * 60 * 60 * 1000).toISOString();
+    const cutoff = retentionCutoff();
 
     db.run(`DELETE FROM messages WHERE timestamp < ?`, [cutoff], function (err) {
         if (err) {

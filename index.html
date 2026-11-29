@@ -64,13 +64,18 @@
                     <button :class="['room-btn', { active: showAdmin }]" @click="openAdmin">Admin Dashboard</button>
                 </div>
 
-                <h3>Channels</h3>
-                <div class="room-list">
-                    <button v-for="channel in sidebarChannels" :key="channel.room"
-                        :class="['room-btn', { active: !showAdmin && currentRoom === channel.room }]"
-                        @click="switchChannel(channel.room)">
-                        {{ channel.label }}
-                    </button>
+                <div class="sidebar-channels">
+                    <template v-for="group in sidebarChannelGroups" :key="group.heading">
+                        <h3>{{ group.heading }}</h3>
+                        <div class="room-list">
+                            <button v-for="channel in group.channels" :key="channel.room"
+                                :class="['room-btn', { active: !showAdmin && currentRoom === channel.room }]"
+                                :disabled="isReconnecting"
+                                @click="switchChannel(channel.room)">
+                                {{ channel.label }}
+                            </button>
+                        </div>
+                    </template>
                 </div>
                 
                 <button class="btn-logout" @click="logout">Log Out</button>
@@ -88,7 +93,8 @@
             </div>
 
             <!-- Server problem notice, such as a database error (chat screen only) -->
-            <div v-if="serverError" class="server-error-banner" role="alert">
+            <div v-if="isReconnecting" class="server-error-banner reconnect-banner" role="status">Reconnecting...</div>
+            <div v-else-if="serverError" class="server-error-banner" role="alert">
                 <span class="server-error-text">{{ serverError }}</span>
                 <button class="server-error-close" @click="dismissServerError" aria-label="Dismiss">✕</button>
             </div>
@@ -125,7 +131,7 @@
                 <div v-if="canUserPostInCurrentRoom()" class="input-tray">
                     <input type="text" v-model="inputText" placeholder="Type a secure message and press Enter..."
                         @keyup.enter="pushChatMessage">
-                    <button class="btn-primary" style="width: 110px;" @click="pushChatMessage">Send</button>
+                    <button class="btn-primary" style="width: 110px;" :disabled="isReconnecting" @click="pushChatMessage">Send</button>
                 </div>
 
                 <!-- Information Notice Display Block shown exclusively to Read-Only Staff tiers -->
@@ -165,11 +171,11 @@
 
                         <h4 class="admin-subtitle">Existing departments ({{ departments.length }})</h4>
                         <p v-if="departmentsLoading" class="admin-empty">Loading...</p>
-                        <ul v-else-if="departments.length" class="dept-list">
+                        <ul v-else-if="departments.length" class="admin-list">
                             <li v-for="dept in departments" :key="dept.id">
-                                <div class="dept-row">
-                                    <span class="dept-name">{{ dept.name }}</span>
-                                    <div v-if="departmentAction?.id !== dept.id" class="dept-actions">
+                                <div class="admin-list-row">
+                                    <span class="admin-list-name">{{ dept.name }}</span>
+                                    <div v-if="departmentAction?.id !== dept.id" class="admin-list-actions">
                                         <button type="button" class="btn-primary" :id="'editDept-' + dept.id"
                                             :aria-label="'Edit ' + dept.name" :disabled="departmentPending || departmentAction"
                                             @click="startDepartmentAction('edit', dept)">Edit</button>
@@ -179,13 +185,13 @@
                                     </div>
                                 </div>
 
-                                <form v-if="departmentAction?.id === dept.id" class="admin-form dept-form"
+                                <form v-if="departmentAction?.id === dept.id" class="admin-form admin-list-form"
                                     @submit.prevent="confirmDepartmentAction" @keydown.esc.prevent="cancelDepartmentAction">
                                     <template v-if="departmentAction.type === 'edit'">
                                         <label for="editDeptNameInput">New department name</label>
                                         <input type="text" id="editDeptNameInput" v-model="departmentAction.name"
                                             maxlength="40" autocomplete="off" :disabled="departmentPending">
-                                        <div class="dept-actions">
+                                        <div class="admin-list-actions">
                                             <button type="submit" class="btn-primary" :disabled="departmentPending">Save changes</button>
                                             <button type="button" class="btn-back" :disabled="departmentPending"
                                                 @click="cancelDepartmentAction">Cancel</button>
@@ -193,7 +199,7 @@
                                     </template>
                                     <template v-else>
                                         <p>Delete department "{{ dept.name }}"?</p>
-                                        <div class="dept-actions">
+                                        <div class="admin-list-actions">
                                             <button type="button" id="cancelDeptDelete" class="btn-back"
                                                 :disabled="departmentPending" @click="cancelDepartmentAction">Cancel</button>
                                             <button type="submit" class="btn-logout" :disabled="departmentPending">Confirm delete</button>
@@ -251,12 +257,86 @@
                                 <input type="checkbox" v-model="showUserPassword"> Show password
                             </label>
 
-                            <button type="submit" class="btn-primary admin-submit" :disabled="userPending">Create
+                            <button type="submit" class="btn-primary admin-submit" :disabled="userPending || userAction">Create
                                 user</button>
                         </form>
 
-                        <p v-if="userMessage.text" :class="['admin-message', userMessage.type]">{{ userMessage.text }}
+                        <p v-if="userMessage.text" :class="['admin-message', userMessage.type]" role="status">{{ userMessage.text }}
                         </p>
+
+                        <h4 class="admin-subtitle">Existing users ({{ users.length }})</h4>
+                        <p v-if="usersLoading" class="admin-empty">Loading...</p>
+                        <ul v-else-if="users.length" class="admin-list">
+                            <li v-for="user in users" :key="user.id">
+                                <div class="admin-list-row">
+                                    <span class="admin-list-name">{{ user.username }} · {{ user.role }}<template v-if="user.department"> · {{ user.department }}</template></span>
+                                    <div v-if="userAction?.id !== user.id" class="admin-list-actions">
+                                        <button type="button" class="btn-primary" :id="'editUser-' + user.id"
+                                            :aria-label="'Edit ' + user.username" :disabled="userPending || userAction"
+                                            @click="startUserAction('edit', user)">Edit</button>
+                                        <button type="button" class="btn-logout" :id="'deleteUser-' + user.id"
+                                            :aria-label="'Delete ' + user.username" :disabled="userPending || userAction"
+                                            @click="startUserAction('delete', user)">Delete</button>
+                                    </div>
+                                </div>
+
+                                <form v-if="userAction?.id === user.id" class="admin-form admin-list-form"
+                                    @submit.prevent="confirmUserAction(user)" @keydown.esc.prevent="cancelUserAction">
+                                    <template v-if="userAction.type === 'edit'">
+                                        <div class="admin-grid">
+                                            <div class="admin-field">
+                                                <label for="editUserRoleSelect">Role</label>
+                                                <select id="editUserRoleSelect" v-model="userAction.role"
+                                                    :disabled="userPending || user.username === currentUser.name">
+                                                    <option v-for="role in USER_ROLES" :key="role" :value="role">{{ role }}</option>
+                                                </select>
+                                                <span v-if="user.username === currentUser.name" class="admin-hint">
+                                                    You cannot change your own admin role.</span>
+                                            </div>
+                                            <div v-if="editedRoleNeedsDepartment" class="admin-field">
+                                                <label for="editUserDeptSelect">Department</label>
+                                                <select id="editUserDeptSelect" v-model="userAction.departmentId" :disabled="userPending">
+                                                    <option value="">Select a department</option>
+                                                    <option v-for="dept in departments" :key="dept.id" :value="dept.id">{{ dept.name }}</option>
+                                                </select>
+                                            </div>
+                                            <div class="admin-field">
+                                                <label for="editUserPassword">New password (optional)</label>
+                                                <input type="password" id="editUserPassword" v-model="userAction.password"
+                                                    placeholder="Leave blank to keep current password" autocomplete="new-password"
+                                                    :disabled="userPending">
+                                            </div>
+                                        </div>
+                                        <div class="admin-list-actions">
+                                            <button type="submit" class="btn-primary" :disabled="userPending">Save changes</button>
+                                            <button type="button" class="btn-back" :disabled="userPending"
+                                                @click="cancelUserAction">Cancel</button>
+                                        </div>
+                                    </template>
+                                    <template v-else>
+                                        <p>Delete user "{{ user.username }}"?</p>
+                                        <div class="admin-list-actions">
+                                            <button type="button" id="cancelUserDelete" class="btn-back"
+                                                :disabled="userPending" @click="cancelUserAction">Cancel</button>
+                                            <button type="submit" class="btn-logout" :disabled="userPending">Confirm delete</button>
+                                        </div>
+                                    </template>
+                                </form>
+                            </li>
+                        </ul>
+                        <p v-else class="admin-empty">No users to display.</p>
+
+                        <dialog ref="adminGrantDialog" class="admin-panel admin-confirmation"
+                            aria-labelledby="adminGrantTitle" aria-describedby="adminGrantDetails"
+                            @cancel.prevent="cancelAdminGrant">
+                            <h3 id="adminGrantTitle">Grant Admin access to "{{ adminGrant?.username }}"?</h3>
+                            <p id="adminGrantDetails">This user will be able to manage users and departments,
+                                reset passwords, and grant Admin access to others.</p>
+                            <div class="admin-list-actions">
+                                <button type="button" class="btn-back" autofocus @click="cancelAdminGrant">Cancel</button>
+                                <button type="button" class="btn-primary" @click="confirmAdminGrant">Grant Admin access</button>
+                            </div>
+                        </dialog>
                     </section>
                 </div>
             </div>

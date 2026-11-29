@@ -574,6 +574,12 @@ input:focus {
     font-weight: 600;
 }
 .server-error-text { flex: 1; min-width: 0; }
+.reconnect-banner {
+    background: #feebc8;
+    color: #7b341e;
+    border-left-color: #dd6b20;
+}
+
 .server-error-close {
     background: transparent; border: none; color: #c53030;
     font-size: 1.1em; cursor: pointer; padding: 6px;

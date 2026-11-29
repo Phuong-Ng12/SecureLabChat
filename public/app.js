@@ -95,6 +95,8 @@ createApp({
         );
         const originalTitle = document.title;
 
+        const isReconnecting = ref(false);
+
         // Server problem notice (database error)
         const serverError = ref('');
         let serverErrorTimer = null;
@@ -231,6 +233,7 @@ createApp({
         socket.on('connect', () => {
             const token = readToken();
             if (token) socket.emit('resume_session', token);
+            else if (isReconnecting.value) resetToLogin('Please sign in again.');
         });
 
         // If the server never answers, show the login form. The token is kept, so the
@@ -280,6 +283,7 @@ createApp({
 
                 // Auto-fetch landing page history logs (also re-joins the room after a reconnect)
                 socket.emit('join_room', currentRoom.value);
+                isReconnecting.value = false;
                 if (wasLoggedIn && response.resumed && showAdmin.value) {
                     loadDepartments();
                     loadUsers();
@@ -303,6 +307,7 @@ createApp({
         });
 
         socket.on('disconnect', () => {
+            isReconnecting.value = isAuthenticated.value;
             cancelAdminGrant();
             if (departmentPending.value || departmentsLoading.value) {
                 departmentPending.value = false;
@@ -668,6 +673,7 @@ createApp({
         });
 
         function switchChannel(targetRoom) {
+            if (isReconnecting.value) return;
             // picking a channel from the dashboard goes back to the chat
             const cameFromAdmin = currentView.value === 'admin';
             if (cameFromAdmin) showChat();
@@ -685,9 +691,7 @@ createApp({
         }
 
         function pushChatMessage() {
-            if (!inputText.value.trim() || !canUserPostInCurrentRoom()) return;
-
-            if (!inputText.value.trim()) return;
+            if (!socket.connected || isReconnecting.value || !inputText.value.trim() || !canUserPostInCurrentRoom()) return;
 
             // Emit package payload format matching backend tracking requirements
             socket.emit('chat_message', {
@@ -715,6 +719,7 @@ createApp({
         // when the saved session turns out to be invalid)
         function resetToLogin(message = '') {
             isAuthenticated.value = false;
+            isReconnecting.value = false;
             currentUser.value = {
                 name: '',
                 role: ''
@@ -768,6 +773,7 @@ createApp({
 
         return {
             isAuthenticated,
+            isReconnecting,
             isResuming,
             isAdmin,
             showAdmin,

@@ -23,3 +23,32 @@ jobs:
       - name: Test coverage (fails below 70% line coverage)
         if: matrix.node-version == 22
         run: npm run test:coverage
+  # Publishes the Docker image, but only for a push to main and only if every test job passed.
+  deploy:
+    name: deploy
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/phuong-ng12/securelabchat:latest
+            ghcr.io/phuong-ng12/securelabchat:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}

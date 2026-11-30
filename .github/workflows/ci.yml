@@ -17,5 +17,8 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
-      - run: npm ci
-      - run: npm test
+      - name: Run the tests
+        run: npm test
+      - name: Test coverage (fails below 70% line coverage)
+        if: matrix.node-version == 22
+        run: npm run test:coverage

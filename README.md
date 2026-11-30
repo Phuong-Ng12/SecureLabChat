@@ -9,6 +9,30 @@ Run the server on your computer. Other computers and mobile phones can access th
 ## Requirements
 Before starting, ensure you have **Docker Desktop** installed on your laptop.
 
+## Run the Published Image (no source code needed)
+Every time the tests pass on `main`, GitHub Actions builds the app and publishes it as a Docker image at `ghcr.io/phuong-ng12/securelabchat`. To run that tested version on a computer that only has Docker, use `docker-compose.yml` from this repo (plus an optional `certs/` folder, see HTTPS below):
+
+```bash
+# only if the package is private: log in with a GitHub token that has read:packages
+docker login ghcr.io -u Phuong-Ng12
+
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d
+```
+
+Open `http://localhost:3000` (or `https://localhost:3000` if certificates are present). Check it with `docker ps` (the status should become `(healthy)`) and `docker logs secure-lab-chat`.
+
+* **Use `-f docker-compose.yml`.** Docker Compose also loads `docker-compose.override.yml` automatically. That file mounts your source code for development and must be skipped when running the published image.
+* **Update to the newest version:**
+  ```bash
+  docker compose -f docker-compose.yml down
+  docker compose -f docker-compose.yml pull
+  docker compose -f docker-compose.yml up -d
+  ```
+* **Your data is safe.** The database lives in the `./data` folder on the host, so `down` and updates do not delete it.
+* **Name already in use?** Run `docker rm -f secure-lab-chat` to remove an older container, then start it again.
+* The image is built for Intel/AMD (`amd64`). Apple Silicon Macs run it with a platform warning.
+
 ## Quick Start Guide for Teammates
 
 ### 1. Setup Your Environment Locally
@@ -38,6 +62,17 @@ docker-compose up --build
 * **Frontend Changes:** Keep edits isolated within `index.html`.
 * **Backend Changes:** Keep socket event listeners isolated within `server.js`.
 
+### HTTPS (self-signed certificate)
+The server uses HTTPS when `certs/server.crt` and `certs/server.key` exist. If they are missing, it falls back to plain HTTP and prints a warning in the console, so passwords and messages are **not** encrypted.
+
+Create a certificate on the computer that runs the server, using its LAN IP address (an optional hostname can follow it):
+```bash
+bash scripts/generate-cert.sh 192.168.1.50
+```
+* The certificate must include the IP address clients connect to. **Generate it again whenever the server's network or IP changes.**
+* Browsers show a warning for a self-signed certificate. Choose Advanced, then Proceed.
+* `certs/` is git-ignored. Never commit the key. Docker mounts it read-only (`./certs:/usr/src/app/certs:ro`).
+
 ### Branch & Code Contribution Standard
 Once your feature passes local multi-window testing:
 1. Turn off your local container grid using `docker-compose down`.
@@ -64,7 +99,11 @@ npm ci
 npm test
 ```
 
-All tests should pass. At the end you should see `# fail 0`. GitHub Actions runs the same two commands on every push and pull request, and `main` requires that check to pass.
+All tests should pass. At the end you should see `# fail 0`. To also check line coverage of `lib/` and `database.js` (fails below 70%, needs Node 22):
+```bash
+npm run test:coverage
+```
+GitHub Actions runs `npm ci` and `npm test` on Node 20 and 22, runs the coverage check on Node 22, and publishes the Docker image only after a push to `main` where all of those pass. `main` requires the test checks to pass.
 
 #### Unit tests (`test/unit/`)
 Fast tests for the plain logic in `lib/`. They do not need the server or a database. They cover:
@@ -74,9 +113,10 @@ Fast tests for the plain logic in `lib/`. They do not need the server or a datab
 * the login limit counter
 
 #### Integration tests (`test/integration/`)
-These start the real server with a throwaway in-memory database (`DB_PATH=:memory:`) and log in over real Socket.IO connections, so your `data/chat.db` is never touched. `test/integration/auth.test.js` checks that:
-* 5 wrong passwords lock an account, even for the correct password, and a successful login resets the count
-* an account with an old SHA-256 password hash can still log in, and its hash is upgraded to scrypt
+These start the real server with a throwaway in-memory database (`DB_PATH=:memory:`) and use real Socket.IO connections, so your `data/chat.db` is never touched. They check:
+* `auth.test.js`: 5 wrong passwords lock an account (and a successful login resets the count), and an account with an old SHA-256 password hash can log in and is upgraded to scrypt
+* `chat.test.js`: who can post in or join which channels, and admin actions on users (change role, department or password, delete)
+* `departments.test.js`: editing and deleting departments
 
 The integration tests use the `socket.io-client` package (a dev dependency). They use a random free port, so they work even while the app is running on port 3000.
 

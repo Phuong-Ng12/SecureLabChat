@@ -583,6 +583,29 @@ io.on('connection', (socket) => {
         });
     });
 
+    // A new password ends every session that was opened with the old one. If an admin
+    // resets their own password, the session they are using right now is kept.
+    function endOtherSessions(userId) {
+        const keepOwn = userId === session.userId;
+        db.run(
+            `DELETE FROM sessions WHERE user_id = ? AND token_hash IS NOT ?`,
+            [userId, keepOwn ? session.tokenHash : null],
+            (err) => {
+                if (err) return console.error('Password reset session cleanup error:', err.message);
+                for (const connectedSocket of io.sockets.sockets.values()) {
+                    if (connectedSocket.data.userId !== userId) continue;
+                    if (keepOwn && connectedSocket === socket) continue;
+                    connectedSocket.emit('authenticated', {
+                        success: false,
+                        resume: true,
+                        error: 'Your password was changed. Please log in again.'
+                    });
+                    connectedSocket.conn.close();
+                }
+            }
+        );
+    }
+
     socket.on('update_user', (data) => {
         const action = 'update_user';
         if (!requireAdmin(action)) return;
@@ -646,6 +669,7 @@ io.on('connection', (socket) => {
 
                     console.log(`[ADMIN] ${session.name} updated user ${user.username}`);
                     adminResult(action, true, { user });
+                    if (password !== undefined) endOtherSessions(user.id);
                     if (user.role !== current.role || user.departmentId !== current.department_id) {
                         for (const connectedSocket of io.sockets.sockets.values()) {
                             connectedSocket.data.refreshUser(user);

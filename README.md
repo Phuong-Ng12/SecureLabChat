@@ -126,3 +126,21 @@ node --test test/integration/auth.test.js
 ```
 
 Run the tests before opening a Pull Request. Add a unit test in `test/unit/` when you change code in `lib/`, and an integration test in `test/integration/` when you change how the server handles login or sessions.
+
+## Known Issues and Scope
+
+### Known issues
+- Messages and the SQLite file are not encrypted at rest. Protect the host computer and the `./data` folder. Messages older than 72 hours are deleted automatically.
+- The login lockout counter is kept in memory, so a server restart clears it.
+- The session token is kept in the browser's `localStorage`.
+- HTTPS uses a self-signed certificate, so each device must trust it or the browser shows a warning. Without certificates the app falls back to plain HTTP (development only).
+- There is no audit log beyond the server console and the security alerts.
+- Admin dashboards do not refresh live when another Admin makes a change. Reload the page to see it.
+- A message that fails to send is not restored to the input box.
+- Only an Admin can set or reset passwords. Users cannot change their own.
+
+### Scope changes
+- Department channels were planned for Sprint 1 and moved to Sprint 2, so the team could ship the core chat first.
+- Departments are created by an Admin (not dynamically in code). A department cannot be deleted while users belong to it.
+- Manager and Admin access to all department channels was deferred from Sprint 2 and delivered in Sprint 3.
+- Encryption of stored messages was kept out of scope. The `encrypted_text` column name is reserved for it.
